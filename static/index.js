@@ -51,13 +51,13 @@ window.buildHistoryState = function (word) {
 };
 
 window.updateDocumentTitle = function (word) {
-    const normalizedWord = (word || "").trim();
-    document.title = normalizedWord ? `Dict Search: ${normalizedWord}` : "Dictionary Search";
+    const titleWord = (word || "").trim();
+    document.title = titleWord ? `Dict Search: ${titleWord}` : "Dictionary Search";
 };
 
 window.applyUrlState = function () {
     const wordInput = document.getElementById("word-input");
-    const urlWord = (window.getQueryParam("word") || "").trim();
+    const urlWord = (window.getQueryParam("word") || "").trim().toLowerCase();
     const urlDict = window.getQueryParam("dict");
 
     if (mobileDictionaryIds.includes(urlDict)) {
@@ -89,7 +89,7 @@ window.applyUrlState = function () {
 };
 
 window.performSearch = function (word, options = {}) {
-    const normalizedWord = (word || "").trim();
+    const normalizedWord = (word || "").trim().toLowerCase();
     if (!normalizedWord) return;
 
     currentSearchWord = normalizedWord;
@@ -152,14 +152,14 @@ window.setDictionaryScale = function (dictId, value) {
 window.extractHistoryWordFromUrl = function (url) {
     try {
         const parsed = new URL(url, window.location.origin);
-        const q = (parsed.searchParams.get("q") || "").trim();
+        const q = (parsed.searchParams.get("q") || "").trim().toLowerCase();
         if (q) return q;
 
         const segments = parsed.pathname.split("/").filter(Boolean);
         const lastSegment = segments[segments.length - 1] || "";
         if (!lastSegment) return "";
 
-        return decodeURIComponent(lastSegment).replace(/-/g, " ").trim();
+        return decodeURIComponent(lastSegment).replace(/-/g, " ").trim().toLowerCase();
     } catch (_) {
         return "";
     }
@@ -172,17 +172,17 @@ window.loadSearchHistory = function () {
         return items
             .map((word) => (word || "").trim())
             .filter((word) => word.length > 0)
-            .slice(0, 10);
+            .slice(0, AUTOCOMPLETE_LIST_LIMIT);
     } catch (_) {
         return [];
     }
 };
 
 window.saveSearchHistory = function (word) {
-    const normalizedWord = (word || "").trim();
+    const normalizedWord = (word || "").trim().toLowerCase();
     if (!normalizedWord) return;
     const history = window.loadSearchHistory().filter(
-        (item) => item.toLowerCase() !== normalizedWord.toLowerCase()
+        (item) => item !== normalizedWord
     );
     history.unshift(normalizedWord);
     localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(history.slice(0, 10)));
@@ -475,8 +475,8 @@ window.showAutocomplete = function (suggestions) {
 
     if (!hasQuery || uniqueSuggestions.length === 0) {
         if (historyItems.length > 0) {
-        addSection("Recent");
-        historyItems.forEach(addItem);
+            addSection("Recent");
+            historyItems.forEach(addItem);
         }
     }
 

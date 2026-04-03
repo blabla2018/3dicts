@@ -121,7 +121,7 @@
             display: none;
             z-index: 1000;
             border: 1px solid #e1e4e8;
-            max-height: 400px;
+            max-height: 460px;
             overflow-y: auto;
             opacity: 0;
             transform: translateY(-4px);

@@ -4,3 +4,4 @@ err.log
 history.json
 .env
 .codex
+.idea/
