@@ -15,6 +15,8 @@ const CURRENT_DICTIONARY_KEY = "currentDictionaryId";
 const AUTO_PLAY_KEY = "autoPlay";
 const CALIBRATION_MODE_KEY = "dictionaryCalibrationMode";
 const DICTIONARY_SCALE_KEY = "dictionaryScale";
+const DESKTOP_AUTOCOMPLETE_LIST_LIMIT = 10;
+const MOBILE_AUTOCOMPLETE_LIST_LIMIT = 12;
 
 window.isMobileLayout = function () {
     return window.matchMedia("(max-width: 900px)").matches;
@@ -43,11 +45,12 @@ window.buildSearchUrl = function (word) {
     return `?word=${encodeURIComponent(word)}&dict=${encodeURIComponent(currentDictionaryId)}`;
 };
 
-window.buildHistoryState = function (word) {
-    return {
-        word: (word || "").trim(),
-        dict: currentDictionaryId
-    };
+window.navigateFromDictionaryLink = function (href) {
+    const originalUrl = window.getOriginalUrlFromProxy(href, href);
+    const historyWord = window.extractHistoryWordFromUrl(originalUrl);
+    if (!historyWord || historyWord === currentSearchWord) return false;
+    window.performSearch(historyWord);
+    return true;
 };
 
 window.updateDocumentTitle = function (word) {
@@ -102,12 +105,10 @@ window.performSearch = function (word, options = {}) {
         window.updateSearchClearButton();
     }
 
-    if (options.pushState !== false) {
-        window.history.pushState(
-            window.buildHistoryState(normalizedWord),
-            "",
-            window.buildSearchUrl(normalizedWord)
-        );
+    const targetUrl = window.buildSearchUrl(normalizedWord);
+    if (options.navigate !== false) {
+        window.location.assign(targetUrl);
+        return;
     }
 
     window.updateDocumentTitle(normalizedWord);
@@ -172,7 +173,7 @@ window.loadSearchHistory = function () {
         return items
             .map((word) => (word || "").trim())
             .filter((word) => word.length > 0)
-            .slice(0, AUTOCOMPLETE_LIST_LIMIT);
+            .slice(0, MOBILE_AUTOCOMPLETE_LIST_LIMIT);
     } catch (_) {
         return [];
     }
@@ -185,7 +186,7 @@ window.saveSearchHistory = function (word) {
         (item) => item !== normalizedWord
     );
     history.unshift(normalizedWord);
-    localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(history.slice(0, 10)));
+    localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(history.slice(0, MOBILE_AUTOCOMPLETE_LIST_LIMIT)));
 };
 
 window.updateSearchClearButton = function () {
@@ -447,10 +448,14 @@ window.showAutocomplete = function (suggestions) {
         seen.add(key);
         return true;
     });
+    const listLimit = window.isMobileLayout()
+        ? MOBILE_AUTOCOMPLETE_LIST_LIMIT
+        : DESKTOP_AUTOCOMPLETE_LIST_LIMIT;
+    const limitedSuggestions = uniqueSuggestions.slice(0, listLimit);
 
     const historyItems = window.loadSearchHistory()
         .filter((word) => !seen.has(word.toLowerCase()))
-        .slice(0, 10);
+        .slice(0, listLimit);
 
     const addSection = (title) => {
         const section = document.createElement("div");
@@ -468,12 +473,12 @@ window.showAutocomplete = function (suggestions) {
         dropdown.appendChild(item);
     };
 
-    if (uniqueSuggestions.length > 0) {
+    if (limitedSuggestions.length > 0) {
         addSection("Suggestions");
-        uniqueSuggestions.forEach(addItem);
+        limitedSuggestions.forEach(addItem);
     }
 
-    if (!hasQuery || uniqueSuggestions.length === 0) {
+    if (!hasQuery || limitedSuggestions.length === 0) {
         if (historyItems.length > 0) {
             addSection("Recent");
             historyItems.forEach(addItem);
@@ -718,12 +723,6 @@ window.syncCurrentDictionary = function () {
     if (dictInput) {
         dictInput.value = currentDictionaryId;
     }
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("word")) {
-        params.set("dict", currentDictionaryId);
-        const nextUrl = `${window.location.pathname}?${params.toString()}`;
-        window.history.replaceState(window.buildHistoryState(params.get("word")), "", nextUrl);
-    }
     window.updateMobileScaleDebug();
 };
 
@@ -879,7 +878,12 @@ window.loadDictionaries = function (word) {
                     window.handleGlobalKeydown(event);
                 });
 
-                doc.addEventListener("click", function () {
+                doc.addEventListener("click", function (event) {
+                    const link = event.target.closest("a[href]");
+                    if (link && window.navigateFromDictionaryLink(link.href)) {
+                        event.preventDefault();
+                        return;
+                    }
                     window.closeDropdown();
                 });
 
@@ -970,11 +974,6 @@ window.onload = function () {
     const initialWord = window.getQueryParam("word");
     const wordInput = document.getElementById("word-input");
     const searchForm = document.querySelector(".search-form");
-    window.history.replaceState(
-        window.buildHistoryState(initialWord || ""),
-        "",
-        window.location.pathname + window.location.search
-    );
     window.applyUrlState();
 
     if (wordInput) {
@@ -1061,10 +1060,6 @@ window.onload = function () {
     }
 
     document.addEventListener("keydown", window.handleGlobalKeydown);
-
-    window.addEventListener("popstate", function () {
-        window.applyUrlState();
-    });
 
     document.addEventListener("click", function (event) {
         const dropdown = document.getElementById("autocomplete-dropdown");
