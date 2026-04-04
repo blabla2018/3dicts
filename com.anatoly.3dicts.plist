@@ -7,17 +7,17 @@
     <key>ProgramArguments</key>
     <array>
         <string>/usr/bin/python3</string>
-        <string>/Users/anatoly.prokofyev/bin/3dicts/app.py</string>
+        <string>/Users/anatoly.prokofyev/dev/3dicts/app.py</string>
     </array>
     <key>WorkingDirectory</key>
-    <string>/Users/anatoly.prokofyev/bin/3dicts</string>
+    <string>/Users/anatoly.prokofyev/dev/3dicts</string>
     <key>RunAtLoad</key>
     <true/>
     <key>KeepAlive</key>
     <true/>
     <key>StandardOutPath</key>
-    <string>/Users/anatoly.prokofyev/bin/3dicts/out.log</string>
+    <string>/Users/anatoly.prokofyev/dev/3dicts/out.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/anatoly.prokofyev/bin/3dicts/err.log</string>
+    <string>/Users/anatoly.prokofyev/dev/3dicts/err.log</string>
 </dict>
 </plist>
