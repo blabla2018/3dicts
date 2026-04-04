@@ -2,6 +2,6 @@
 out.log
 err.log
 history.json
-.env
+.venv
 .codex
 .idea/

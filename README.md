@@ -59,28 +59,36 @@ The app stores user-specific state in the browser, including:
 - floating search button position
 - pronunciation auto-play preference
 
-## Run Locally
-Install dependencies:
+## Quick Start
 
 ```bash
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
-```
-
-Run:
-
-```bash
 python app.py
 ```
 
-Open:
+Open `http://127.0.0.1:5002/`.
 
-`http://127.0.0.1:5002/`
-
-Development example:
+For development:
 
 ```bash
-PORT=5001 FLASK_DEBUG=1 python app.py
+FLASK_DEBUG=1 python app.py
 ```
+
+For a custom port:
+
+```bash
+PORT=5003 python app.py
+```
+
+On macOS, install a user LaunchAgent with:
+
+```bash
+sh scripts/install-launch-agent.sh
+```
+
+It generates `~/Library/LaunchAgents/com.anatoly.3dicts.plist`, runs the app through `gunicorn`, and writes logs to `~/Library/Logs/3dicts/3dicts.log`.
 
 ## Docker
 Build and run:

@@ -3,21 +3,25 @@
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.anatoly.3dicts</string>
+    <string>__LABEL__</string>
     <key>ProgramArguments</key>
     <array>
-        <string>/usr/bin/python3</string>
-        <string>/Users/anatoly.prokofyev/dev/3dicts/app.py</string>
+        <string>__PYTHON_BIN__</string>
+        <string>-m</string>
+        <string>gunicorn</string>
+        <string>app:app</string>
+        <string>--bind</string>
+        <string>__BIND__</string>
     </array>
     <key>WorkingDirectory</key>
-    <string>/Users/anatoly.prokofyev/dev/3dicts</string>
+    <string>__WORKDIR__</string>
     <key>RunAtLoad</key>
     <true/>
     <key>KeepAlive</key>
     <true/>
     <key>StandardOutPath</key>
-    <string>/Users/anatoly.prokofyev/dev/3dicts/out.log</string>
+    <string>__LOG_FILE__</string>
     <key>StandardErrorPath</key>
-    <string>/Users/anatoly.prokofyev/dev/3dicts/err.log</string>
+    <string>__LOG_FILE__</string>
 </dict>
 </plist>
