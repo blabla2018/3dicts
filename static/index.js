@@ -8,6 +8,7 @@ let isProgrammaticFocus = false;
 let mobileDictionaryIndex = 0;
 let currentDictionaryId = "longman";
 let mobileSearchFabMoved = false;
+let searchOverlayHasHistoryEntry = false;
 
 const mobileDictionaryIds = ["longman", "cambridge", "oxford"];
 const SEARCH_HISTORY_KEY = "searchHistory";
@@ -107,6 +108,10 @@ window.performSearch = function (word, options = {}) {
 
     const targetUrl = window.buildSearchUrl(normalizedWord);
     if (options.navigate !== false) {
+        if (window.isMobileLayout() && window.isSearchOverlayOpen()) {
+            window.location.replace(targetUrl);
+            return;
+        }
         window.location.assign(targetUrl);
         return;
     }
@@ -225,8 +230,15 @@ window.openSearchOverlay = function (options = {}) {
     const wordInput = document.getElementById("word-input");
     if (!wordInput) return;
 
+    const wasOpen = window.isSearchOverlayOpen();
     const clear = options.clear !== false;
-    document.body.classList.add("search-overlay-open");
+    if (!wasOpen) {
+        document.body.classList.add("search-overlay-open");
+        if (options.pushHistory !== false) {
+            window.history.pushState({ searchOverlay: true }, "", window.location.href);
+            searchOverlayHasHistoryEntry = true;
+        }
+    }
 
     if (currentSearchDraft) {
         wordInput.value = currentSearchDraft;
@@ -366,8 +378,8 @@ window.setupMobileSearchFab = function () {
     restoreFabPosition();
 };
 
-window.closeSearchOverlay = function () {
-    if (!window.isMobileLayout()) return;
+window.closeSearchOverlay = function (options = {}) {
+    if (!window.isSearchOverlayOpen()) return;
 
     const wordInput = document.getElementById("word-input");
     document.body.classList.remove("search-overlay-open");
@@ -377,6 +389,16 @@ window.closeSearchOverlay = function () {
         wordInput.blur();
     }
     window.updateSearchClearButton();
+
+    if (options.fromHistory === true) {
+        searchOverlayHasHistoryEntry = false;
+        return;
+    }
+
+    if (searchOverlayHasHistoryEntry) {
+        searchOverlayHasHistoryEntry = false;
+        window.history.back();
+    }
 };
 
 window.setupSearchOverlayGestures = function () {
@@ -954,7 +976,9 @@ window.onload = function () {
     window.addEventListener("resize", function () {
         window.setMobileDictionary(mobileDictionaryIndex);
         if (!window.isMobileLayout()) {
-            document.body.classList.remove("search-overlay-open");
+            if (window.isSearchOverlayOpen()) {
+                window.closeSearchOverlay();
+            }
             window.ensureAllDictionariesLoaded();
         }
     });
@@ -1060,6 +1084,12 @@ window.onload = function () {
     }
 
     document.addEventListener("keydown", window.handleGlobalKeydown);
+
+    window.addEventListener("popstate", function () {
+        if (window.isMobileLayout() && window.isSearchOverlayOpen() && searchOverlayHasHistoryEntry) {
+            window.closeSearchOverlay({ fromHistory: true });
+        }
+    });
 
     document.addEventListener("click", function (event) {
         const dropdown = document.getElementById("autocomplete-dropdown");
