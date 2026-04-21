@@ -1,14 +1,47 @@
 import html
 import os
+import threading
 from datetime import datetime
 from urllib.parse import quote_plus, unquote, urljoin, urlparse
 
 import httpx
 from bs4 import BeautifulSoup
+from cachetools import TTLCache
 from flask import Flask, Response, render_template, request
+from flask_compress import Compress
 
 app = Flask(__name__)
+Compress(app)
 REQUEST_TIMEOUT_SECONDS = 12.0
+PROXY_CACHE_SECONDS = 600
+
+ALLOWED_DICTIONARY_HOSTS = frozenset({
+    "www.ldoceonline.com",
+    "dictionary.cambridge.org",
+    "www.oxfordlearnersdictionaries.com",
+})
+
+_proxy_cache: TTLCache = TTLCache(maxsize=500, ttl=PROXY_CACHE_SECONDS)
+_proxy_cache_lock = threading.Lock()
+
+
+def is_allowed_url(url: str) -> bool:
+    """Return True only for https URLs on the known dictionary hosts, default port."""
+    try:
+        parsed = urlparse(url)
+        if parsed.scheme != "https":
+            return False
+        # hostname is lowercase and strips port / userinfo, unlike netloc
+        if parsed.hostname not in ALLOWED_DICTIONARY_HOSTS:
+            return False
+        # Reject explicit non-standard ports (None means default 443)
+        if parsed.port is not None and parsed.port != 443:
+            return False
+        return True
+    except Exception:
+        return False
+
+
 REQUEST_HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -217,7 +250,7 @@ def build_not_found_suggestions_html(redirect_url, soup):
             spellcheck_soup = BeautifulSoup(spellcheck_response.text, "html.parser")
             suggestions = extract_suggestions_from_selector(
                 spellcheck_soup,
-                "div.hfl-s.lt2b ul li a",
+                "h1 ~ ul li a",
                 str(spellcheck_response.url),
             )
     elif "www.ldoceonline.com" in host:
@@ -256,9 +289,8 @@ def build_not_found_suggestions_html(redirect_url, soup):
     append_interaction_script(new_soup)
     return str(new_soup)
 
-def is_not_found_page(soup, requested_url, final_url, status_code):
+def is_not_found_page(content_div, requested_url, final_url, status_code):
     host = urlparse(requested_url).netloc
-    content_div = get_dictionary_content_div(soup, final_url)
 
     if "oxfordlearnersdictionaries.com" in host:
         return status_code == 404 or content_div is None
@@ -272,8 +304,7 @@ def is_not_found_page(soup, requested_url, final_url, status_code):
         return status_code == 404
     return status_code == 404
 
-def clean_html(soup, url):
-    content_div = get_dictionary_content_div(soup, url)
+def clean_html(soup, content_div, url):
     if content_div is None:
         return soup
 
@@ -415,8 +446,15 @@ def fetch_url(url, headers=None, follow_redirects=True):
         timeout=REQUEST_TIMEOUT_SECONDS,
     )
 
-def build_proxy_response(html: str, status_code: int = 200):
-    return Response(html, content_type="text/html", status=status_code)
+def build_proxy_response(html: str, status_code: int = 200, cache_seconds: int = 0):
+    response = Response(html, content_type="text/html", status=status_code)
+    if cache_seconds > 0 and status_code in {200, 404}:
+        response.headers["Cache-Control"] = (
+            f"private, max-age={cache_seconds}, stale-while-revalidate=60"
+        )
+    else:
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 @app.route("/")
 def index():
@@ -437,30 +475,49 @@ def proxy():
     if not redirect_url:
         return Response("Missing URL", status=400)
 
+    if not is_allowed_url(redirect_url):
+        return Response("Forbidden", status=403)
+
+    with _proxy_cache_lock:
+        cached = _proxy_cache.get(redirect_url)
+    if cached is not None:
+        return build_proxy_response(cached[0], cached[1], cache_seconds=PROXY_CACHE_SECONDS)
+
     try:
         response = fetch_url(redirect_url, headers=REQUEST_HEADERS, follow_redirects=True)
+        final_url = str(response.url)
+
+        # Validate the URL we actually landed on after any redirects
+        if not is_allowed_url(final_url):
+            return build_proxy_response(render_fetch_error_page(), status_code=403)
+
         content = response.text
         soup = BeautifulSoup(content, "html.parser")
 
-        if is_not_found_page(soup, redirect_url, str(response.url), response.status_code):
-            fixed_suggestions_html = build_not_found_suggestions_html(
-                redirect_url,
-                soup,
-            )
+        # Compute once; pass to both is_not_found_page and clean_html
+        content_div = get_dictionary_content_div(soup, final_url)
+
+        if is_not_found_page(content_div, redirect_url, final_url, response.status_code):
+            fixed_suggestions_html = build_not_found_suggestions_html(redirect_url, soup)
             if fixed_suggestions_html is not None:
-                return build_proxy_response(fixed_suggestions_html, status_code=200)
-            return build_proxy_response(render_not_found_page(), status_code=404)
+                result = (fixed_suggestions_html, 200)
+            else:
+                result = (render_not_found_page(), 404)
+            with _proxy_cache_lock:
+                _proxy_cache[redirect_url] = result
+            return build_proxy_response(*result, cache_seconds=PROXY_CACHE_SECONDS)
 
         if response.status_code != 200:
             return build_proxy_response(render_fetch_error_page(), status_code=502)
 
-        # Clean the HTML to only show relevant content
-        soup = clean_html(soup, redirect_url)
-        
-        # Fix relative links to be absolute or proxy links
-        fixed_html = modify_html(soup, get_base_url(redirect_url))
+        # Clean and rewrite using the final URL for correct relative-URL resolution
+        cleaned = clean_html(soup, content_div, final_url)
+        fixed_html = modify_html(cleaned, get_base_url(final_url))
 
-        return build_proxy_response(fixed_html, status_code=200)
+        result = (fixed_html, 200)
+        with _proxy_cache_lock:
+            _proxy_cache[redirect_url] = result
+        return build_proxy_response(*result, cache_seconds=PROXY_CACHE_SECONDS)
     except Exception:
         return build_proxy_response(render_fetch_error_page(), status_code=500)
 

@@ -2,3 +2,5 @@ flask
 beautifulsoup4
 httpx
 gunicorn
+cachetools
+flask-compress
