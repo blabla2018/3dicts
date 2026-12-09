@@ -104,15 +104,7 @@ The app is also deployed at https://dict-142151613861.europe-west1.run.app/.
 
 - Google Cloud project: `project-03236f6b-2503-4444-8e7`
 - Cloud Run service: `dict`, region: `europe-west1` (Belgium)
-- Request-based billing, minimum 0 and maximum 1 instance, 1 vCPU, 256 MiB RAM
 - Continuous deployment from `blabla2018/3dicts` through Cloud Build
-
-The billing account has a monthly €3 alert budget for all services. A separate
-monthly €2 spend cap, `3dicts Cloud Run monthly cap`, pauses Cloud Run usage in
-this project when its threshold is exceeded and resets at the start of the next
-month. This leaves some room for builds and image storage. Enforcement can be
-delayed, and the Cloud Run cap does not cover other services, so these settings
-do not guarantee a €3 maximum bill.
 
 Search history and settings belong to each browser and site address; they do not
 automatically transfer from localhost to the hosted app or between devices.
