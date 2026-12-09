@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.12-alpine
 
 WORKDIR /app
 
@@ -8,8 +8,10 @@ ENV PYTHONUNBUFFERED=1
 COPY requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . /app
+COPY app.py /app/app.py
+COPY static /app/static
+COPY templates /app/templates
 
 EXPOSE 5002
 
-CMD ["gunicorn", "app:app", "--bind", "0.0.0.0:5002"]
+CMD ["sh", "-c", "exec gunicorn app:app --bind 0.0.0.0:${PORT:-5002}"]
