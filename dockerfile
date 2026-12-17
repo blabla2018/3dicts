@@ -14,4 +14,4 @@ COPY templates /app/templates
 
 EXPOSE 5002
 
-CMD ["sh", "-c", "exec gunicorn app:app --bind 0.0.0.0:${PORT:-5002}"]
+CMD ["sh", "-c", "exec gunicorn app:app --threads 3 --bind 0.0.0.0:${PORT:-5002}"]

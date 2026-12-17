@@ -58,26 +58,18 @@ def get_app_version():
 
 APP_VERSION = get_app_version()
 
-def modify_html(soup, base_url):
-    # Process <link> (CSS), <script> (JS), <img> (images) to absolute URLs
-    for tag in soup.find_all(src=True):
-        tag["src"] = urljoin(base_url, tag["src"].strip())
-
-    # Process <link> tags (CSS, favicons, etc)
-    for tag in soup.find_all("link", href=True):       
-        tag["href"] = urljoin(base_url, tag["href"].strip())
-
-    # Process all <a href="..."> to local proxy links
-    for link in soup.find_all("a", href=True):
-        href = link["href"].strip()
-        # Skip special protocols
-        if href.startswith(("javascript:", "mailto:", "tel:")):
+def rewrite_urls(soup, base_url):
+    """Resolve resources and route dictionary links through the proxy."""
+    for tag in soup.find_all(True):
+        if tag.has_attr("src"):
+            tag["src"] = urljoin(base_url, tag["src"].strip())
+        if tag.name not in {"a", "link"} or not tag.has_attr("href"):
             continue
-            
-        absolute_url = urljoin(base_url, href)
-        link["href"] = f"/proxy?url={absolute_url}"
-
-    return str(soup)
+        href = tag["href"].strip()
+        if tag.name == "link":
+            tag["href"] = urljoin(base_url, href)
+        elif not href.startswith(("javascript:", "mailto:", "tel:")):
+            tag["href"] = f"/proxy?url={urljoin(base_url, href)}"
 
 def get_dictionary_content_div(soup, url):
     if "ldoceonline.com" in url:
@@ -140,6 +132,9 @@ def build_base_html_doc(source_soup):
     for css in source_soup.find_all("link", rel="stylesheet"):
         href = css.get("href")
         if not href or href in seen_css:
+            continue
+        # The advertising widget is absent from the extracted article.
+        if href.startswith("https://cdn.polarbyte.com/idm/") and href.endswith("/iaw.min.css"):
             continue
         seen_css.add(href)
         new_soup.head.append(css)
@@ -217,8 +212,9 @@ def append_interaction_script(new_soup):
                 const dx = endX - startX;
                 const dy = endY - startY;
                 if (canOpenSearch && dy > PULL_SEARCH_PX && Math.abs(dy) > Math.abs(dx) * 1.2) {
-                    if (window.parent) {
-                        window.parent.postMessage({ type: "dict-open-search" }, "*");
+                    // Keep focus inside touchend so mobile keyboards can open.
+                    if (window.parent !== window && window.parent.origin === window.origin) {
+                        window.parent.openSearchOverlay({ clear: true, userGesture: true });
                     }
                     return;
                 }
@@ -247,7 +243,7 @@ def build_not_found_suggestions_html(redirect_url, soup):
         if query_word:
             spellcheck_url = f"https://dictionary.cambridge.org/spellcheck/english/?q={quote_plus(query_word)}"
             spellcheck_response = fetch_url(spellcheck_url, headers=REQUEST_HEADERS, follow_redirects=True)
-            spellcheck_soup = BeautifulSoup(spellcheck_response.text, "html.parser")
+            spellcheck_soup = BeautifulSoup(spellcheck_response.text, "lxml")
             suggestions = extract_suggestions_from_selector(
                 spellcheck_soup,
                 "h1 ~ ul li a",
@@ -312,10 +308,16 @@ def clean_html(soup, content_div, url):
     is_oxford = "oxfordlearnersdictionaries.com" in url
 
     # One pass over tags: strip handlers, drop heavy tags, and convert AMP images.
-    for tag in list(content_div.find_all(True)):
+    seen_image = False
+    for tag in content_div.find_all(True):
         if tag.name is None or tag.attrs is None:
             continue
         tag_name = tag.name.lower()
+
+        if tag_name == "img":
+            if seen_image and not tag.has_attr("loading"):
+                tag["loading"] = "lazy"
+            seen_image = True
 
         if tag_name in {"script", "noscript", "iframe"}:
             tag.decompose()
@@ -492,7 +494,7 @@ def proxy():
             return build_proxy_response(render_fetch_error_page(), status_code=403)
 
         content = response.text
-        soup = BeautifulSoup(content, "html.parser")
+        soup = BeautifulSoup(content, "lxml")
 
         # Compute once; pass to both is_not_found_page and clean_html
         content_div = get_dictionary_content_div(soup, final_url)
@@ -512,9 +514,9 @@ def proxy():
 
         # Clean and rewrite using the final URL for correct relative-URL resolution
         cleaned = clean_html(soup, content_div, final_url)
-        fixed_html = modify_html(cleaned, get_base_url(final_url))
+        rewrite_urls(cleaned, get_base_url(final_url))
 
-        result = (fixed_html, 200)
+        result = (str(cleaned), 200)
         with _proxy_cache_lock:
             _proxy_cache[redirect_url] = result
         return build_proxy_response(*result, cache_seconds=PROXY_CACHE_SECONDS)

@@ -1,5 +1,6 @@
 flask
 beautifulsoup4
+lxml
 httpx
 gunicorn
 cachetools

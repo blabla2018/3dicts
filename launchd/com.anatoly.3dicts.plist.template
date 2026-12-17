@@ -10,6 +10,8 @@
         <string>-m</string>
         <string>gunicorn</string>
         <string>app:app</string>
+        <string>--threads</string>
+        <string>3</string>
         <string>--bind</string>
         <string>__BIND__</string>
     </array>

@@ -349,9 +349,8 @@ window.setupMobileSearchFab = function () {
         pointerId = null;
         if (mobileSearchFabMoved) {
             applyFabPosition(fab.offsetLeft, fab.offsetTop, true);
-            return;
         }
-        window.openSearchOverlay({ clear: true, userGesture: true });
+        // Open on click only. Hiding the button here can send the click to the backdrop.
     });
 
     fab.addEventListener("pointercancel", function (event) {
